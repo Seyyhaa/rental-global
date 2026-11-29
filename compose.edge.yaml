@@ -1,0 +1,19 @@
+services:
+  web:
+    ports: !reset []
+  nginx:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      APP_HOST: "${APP_HOST:?Set APP_HOST}"
+    volumes:
+      - ./ops/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${TLS_DIR:-/etc/letsencrypt}:/etc/letsencrypt:ro
+      - ${ACME_DIR:-/var/www/acme}:/var/www/acme:ro
+  payments:
+    volumes:
+      - ${PAYWAY_RSA_PUBLIC_KEY_FILE_HOST:-./ops/payway-placeholder.pem}:/run/payway/merchant-public.pem:ro
+  payments-reconciliation:
+    volumes:
+      - ${PAYWAY_RSA_PUBLIC_KEY_FILE_HOST:-./ops/payway-placeholder.pem}:/run/payway/merchant-public.pem:ro

@@ -1,0 +1,19 @@
+name: Integration configuration
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  configuration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker compose --env-file .env.example --env-file releases.env -f compose.yaml -f compose.edge.yaml -f compose.observability.yaml config --quiet
+          docker compose --env-file .env.example --env-file releases.env -f compose.yaml -f compose.dev.yaml -f compose.test.yaml --profile demo --profile events config --quiet
+          for script in ops/*.sh; do bash -n "$script"; done
+          python3 ops/release.py configured releases.env
+      - name: Inspect service deployment selection
+        run: python3 -m unittest discover -s tests -p 'test_release.py'

@@ -1,0 +1,5 @@
+route:
+  receiver: local-alert-ui
+  group_by: [alertname,service]
+receivers:
+  - name: local-alert-ui

@@ -1,0 +1,27 @@
+groups:
+  - name: moto
+    rules:
+      - alert: MotoKhBackendUnavailable
+        expr: up{job=~"motokh|web"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Backend unavailable ({{ $labels.service }})"
+      - alert: MotoKhRepeatedServerFailures
+        expr: sum by (service) (increase(motokh_requests_total{status=~"5.."}[5m])) > 4
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Repeated HTTP failures ({{ $labels.service }})"
+      - alert: MotoKhNotificationBacklog
+        expr: max(motokh_outbox_pending) > 5 or sum(motokh_booking_consumer_lag) > 5
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Booking events are waiting for delivery"
+      - alert: MotoKhNotificationFailures
+        expr: sum(increase(motokh_worker_failures_total[5m])) > 3
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Repeated Kafka or email failures"

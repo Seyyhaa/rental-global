@@ -1,0 +1,41 @@
+limit_req_zone $binary_remote_addr zone=account:10m rate=20r/m;
+limit_req_zone $binary_remote_addr zone=callback:10m rate=120r/m;
+
+server {
+    listen 80;
+    server_name ${APP_HOST};
+    access_log off;
+    location ^~ /.well-known/acme-challenge/ { root /var/www/acme; }
+    location / { return 308 https://${APP_HOST}$request_uri; }
+}
+
+server {
+    listen 443 ssl;
+    server_name ${APP_HOST};
+    ssl_certificate /etc/letsencrypt/live/${APP_HOST}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${APP_HOST}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    add_header Strict-Transport-Security "max-age=86400" always;
+    access_log off;
+    error_log /dev/stderr crit;
+    client_max_body_size 5m;
+    resolver 127.0.0.11 ipv6=off valid=10s;
+    set $web http://web:3000;
+    set $payments http://payments:8000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Request-Id $request_id;
+    limit_req_status 429;
+    location = /metrics { return 404; }
+    location = /payway/callback {
+        limit_req zone=callback burst=40 nodelay;
+        client_max_body_size 16k;
+        proxy_pass $payments/v1/callback;
+    }
+    location ~ ^/api/identity/(login|register|reset|verify|google) {
+        limit_req zone=account burst=20 nodelay;
+        proxy_pass $web;
+    }
+    location / { proxy_pass $web; }
+}

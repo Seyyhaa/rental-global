@@ -1,0 +1,19 @@
+services:
+  identity:
+    build:
+      context: ../rental-identity
+  fleet:
+    build:
+      context: ../rental-fleet
+  booking:
+    build:
+      context: ../rental-booking
+  payments:
+    build:
+      context: ../rental-payments
+  media:
+    build:
+      context: ../rental-media
+  web:
+    build:
+      context: ../rental-web

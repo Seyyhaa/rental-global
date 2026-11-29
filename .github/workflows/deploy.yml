@@ -1,0 +1,42 @@
+name: Deploy pinned releases
+on:
+  push:
+    branches: [main]
+    paths: [releases.env]
+permissions:
+  contents: read
+concurrency:
+  group: motokh-cloud
+  cancel-in-progress: false
+jobs:
+  rollout:
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate deployment settings
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+          SSH_USER: ${{ vars.DEPLOY_USER }}
+          WORKDIR: ${{ vars.DEPLOY_WORKDIR }}
+        run: |
+          test "$(python3 ops/release.py configured releases.env)" = true
+          [[ "$HOST" =~ ^[A-Za-z0-9._-]+$ && "$SSH_USER" =~ ^[A-Za-z0-9_-]+$ && "$WORKDIR" =~ ^/[A-Za-z0-9._/-]+$ ]]
+      - name: Pull and roll out changed services
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+          SSH_USER: ${{ vars.DEPLOY_USER }}
+          WORKDIR: ${{ vars.DEPLOY_WORKDIR }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          export SSH_RUN_DIR
+          SSH_RUN_DIR=$(mktemp -d)
+          trap 'rm -f "$SSH_RUN_DIR/key" "$SSH_RUN_DIR/known_hosts"; rmdir "$SSH_RUN_DIR"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$SSH_RUN_DIR/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$SSH_RUN_DIR/known_hosts"
+          ssh -i "$SSH_RUN_DIR/key" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$SSH_RUN_DIR/known_hosts" "$SSH_USER@$HOST" \
+            "cd '$WORKDIR' && git fetch origin main && git checkout --detach '$GITHUB_SHA' && bash ops/deploy.sh"

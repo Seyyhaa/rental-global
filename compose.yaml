@@ -1,0 +1,230 @@
+name: motokh
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-backend: &backend
+  restart: unless-stopped
+  logging: *logging
+  depends_on:
+    postgres:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready',timeout=3)"]
+    interval: 10s
+    timeout: 5s
+    retries: 12
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD}
+      FLEET_DB_PASSWORD: ${FLEET_DB_PASSWORD:?Set FLEET_DB_PASSWORD}
+      BOOKING_DB_PASSWORD: ${BOOKING_DB_PASSWORD:?Set BOOKING_DB_PASSWORD}
+      PAYMENTS_DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:?Set PAYMENTS_DB_PASSWORD}
+      MEDIA_DB_PASSWORD: ${MEDIA_DB_PASSWORD:?Set MEDIA_DB_PASSWORD}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./ops/init-databases.sh:/docker-entrypoint-initdb.d/10-motokh.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  identity:
+    <<: *backend
+    image: ${IDENTITY_IMAGE:-motokh-identity:dev}
+    environment:
+      SERVICE_NAME: identity
+      DATABASE_URL: postgresql+psycopg://identity:${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD}@postgres:5432/identity_db
+      INTERNAL_KEY: ${INTERNAL_KEY:?Set INTERNAL_KEY}
+      APP_ORIGIN: "${APP_ORIGIN:-http://localhost:3000}"
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
+      DEMO_MODE: "${DEMO_MODE:-false}"
+      SMTP_HOST: "${SMTP_HOST:-mailpit}"
+      SMTP_PORT: "${SMTP_PORT:-1025}"
+      SMTP_FROM: "${SMTP_FROM:-motokh@example.test}"
+      SMTP_STARTTLS: "${SMTP_STARTTLS:-false}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+
+  fleet:
+    <<: *backend
+    image: ${FLEET_IMAGE:-motokh-fleet:dev}
+    environment:
+      SERVICE_NAME: fleet
+      DATABASE_URL: postgresql+psycopg://fleet:${FLEET_DB_PASSWORD:?Set FLEET_DB_PASSWORD}@postgres:5432/fleet_db
+      INTERNAL_KEY: ${INTERNAL_KEY:?Set INTERNAL_KEY}
+      IDENTITY_URL: http://identity:8000
+      BOOKING_URL: "http://booking:8000"
+      MEDIA_URL: "http://media:8000"
+      DEMO_MODE: "${DEMO_MODE:-false}"
+
+  booking:
+    <<: *backend
+    image: ${BOOKING_IMAGE:-motokh-booking:dev}
+    environment: &booking-env
+      SERVICE_NAME: booking
+      DATABASE_URL: postgresql+psycopg://booking:${BOOKING_DB_PASSWORD:?Set BOOKING_DB_PASSWORD}@postgres:5432/booking_db
+      INTERNAL_KEY: ${INTERNAL_KEY:?Set INTERNAL_KEY}
+      IDENTITY_URL: http://identity:8000
+      FLEET_URL: "http://fleet:8000"
+      MEDIA_URL: "http://media:8000"
+      PAYMENTS_URL: "http://payments:8000"
+      HOLD_SECONDS: "${HOLD_SECONDS:-900}"
+
+  payments:
+    <<: *backend
+    image: ${PAYMENTS_IMAGE:-motokh-payments:dev}
+    environment: &payments-env
+      SERVICE_NAME: payments
+      DATABASE_URL: postgresql+psycopg://payments:${PAYMENTS_DB_PASSWORD:?Set PAYMENTS_DB_PASSWORD}@postgres:5432/payments_db
+      INTERNAL_KEY: ${INTERNAL_KEY:?Set INTERNAL_KEY}
+      IDENTITY_URL: http://identity:8000
+      BOOKING_URL: "http://booking:8000"
+      PAYWAY_MODE: "${PAYWAY_MODE:-disabled}"
+      ALLOW_MANUAL_LIVE_LINKS: "${ALLOW_MANUAL_LIVE_LINKS:-false}"
+      DEMO_MODE: "${DEMO_MODE:-false}"
+      PAYWAY_MERCHANT_ID: "${PAYWAY_MERCHANT_ID:-}"
+      PAYWAY_API_KEY: "${PAYWAY_API_KEY:-}"
+      PAYWAY_RSA_PUBLIC_KEY_FILE: "/run/payway/merchant-public.pem"
+      PAYWAY_CALLBACK_ORIGIN: "${PAYWAY_CALLBACK_ORIGIN:-}"
+
+  media:
+    <<: *backend
+    image: ${MEDIA_IMAGE:-motokh-media:dev}
+    environment: &media-env
+      SERVICE_NAME: media
+      DATABASE_URL: postgresql+psycopg://media:${MEDIA_DB_PASSWORD:?Set MEDIA_DB_PASSWORD}@postgres:5432/media_db
+      INTERNAL_KEY: ${INTERNAL_KEY:?Set INTERNAL_KEY}
+      IDENTITY_URL: http://identity:8000
+      BOOKING_URL: "http://booking:8000"
+      FLEET_URL: "http://fleet:8000"
+      STORAGE_BACKEND: "${STORAGE_BACKEND:-local}"
+      OBJECT_DIR: "/home/motokh/objects"
+      MEDIA_SIGNING_KEY: "${MEDIA_SIGNING_KEY:?Set MEDIA_SIGNING_KEY}"
+      MEDIA_QUOTA_BYTES: "${MEDIA_QUOTA_BYTES:-104857600}"
+      R2_ACCOUNT_ID: "${R2_ACCOUNT_ID:-}"
+      R2_ACCESS_KEY_ID: "${R2_ACCESS_KEY_ID:-}"
+      R2_SECRET_ACCESS_KEY: "${R2_SECRET_ACCESS_KEY:-}"
+      R2_PUBLIC_BUCKET: "${R2_PUBLIC_BUCKET:-}"
+      R2_PRIVATE_BUCKET: "${R2_PRIVATE_BUCKET:-}"
+    volumes:
+      - media:/home/motokh/objects
+
+  media-cleanup:
+    image: ${MEDIA_IMAGE:-motokh-media:dev}
+    command: ["python","-m","app.cleanup","--watch"]
+    restart: unless-stopped
+    logging: *logging
+    environment: *media-env
+    volumes:
+      - media:/home/motokh/objects
+    depends_on:
+      media: {condition: service_healthy}
+
+  web:
+    image: ${WEB_IMAGE:-motokh-web:dev}
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:3000:3000"
+    environment:
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+      SESSION_SECURE: "${SESSION_SECURE:-true}"
+      IDENTITY_URL: http://identity:8000
+      FLEET_URL: http://fleet:8000
+      BOOKING_URL: http://booking:8000
+      PAYMENTS_URL: http://payments:8000
+      MEDIA_URL: http://media:8000
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>process.exit(+!r.ok)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    profiles: [demo]
+    image: axllent/mailpit:v1.29
+    logging: *logging
+    ports: ["127.0.0.1:8025:8025"]
+
+  kafka:
+    profiles: [events]
+    image: apache/kafka:4.1.1
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes: ["kafka:/var/lib/kafka/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list"]
+      interval: 12s
+      timeout: 10s
+      retries: 12
+
+  booking-publisher:
+    profiles: [events]
+    image: ${BOOKING_IMAGE:-motokh-booking:dev}
+    command: ["python","-m","app.worker","publisher"]
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      <<: *booking-env
+      KAFKA_BOOTSTRAP: kafka:9092
+    depends_on:
+      kafka: {condition: service_healthy}
+      booking: {condition: service_healthy}
+
+  booking-notifications:
+    profiles: [events]
+    image: ${BOOKING_IMAGE:-motokh-booking:dev}
+    command: ["python","-m","app.worker","consumer"]
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      <<: *booking-env
+      KAFKA_BOOTSTRAP: kafka:9092
+      APP_ORIGIN: "${APP_ORIGIN:-http://localhost:3000}"
+      SMTP_HOST: "${SMTP_HOST:-mailpit}"
+      SMTP_PORT: "${SMTP_PORT:-1025}"
+      SMTP_FROM: "${SMTP_FROM:-motokh@example.test}"
+      SMTP_STARTTLS: "${SMTP_STARTTLS:-false}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+    depends_on:
+      kafka: {condition: service_healthy}
+      booking: {condition: service_healthy}
+
+  payments-reconciliation:
+    image: ${PAYMENTS_IMAGE:-motokh-payments:dev}
+    command: ["python","-m","app.reconcile"]
+    restart: unless-stopped
+    logging: *logging
+    environment: *payments-env
+    depends_on:
+      payments: {condition: service_healthy}
+
+volumes:
+  postgres:
+  media:
+  kafka:

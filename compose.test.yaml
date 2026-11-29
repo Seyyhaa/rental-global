@@ -1,0 +1,17 @@
+services:
+  postgres:
+    ports: ["127.0.0.1:55439:5432"]
+  identity:
+    ports: ["127.0.0.1:8001:8000"]
+  fleet:
+    ports: ["127.0.0.1:8002:8000"]
+  booking:
+    ports: ["127.0.0.1:8003:8000"]
+    environment:
+      HOLD_SECONDS: "15"
+  payments:
+    ports: ["127.0.0.1:8004:8000"]
+  media:
+    ports: ["127.0.0.1:8005:8000"]
+    environment:
+      MEDIA_QUOTA_BYTES: "50000"

@@ -1,0 +1,100 @@
+name: Cross-repository acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Single repository to test at an explicit ref
+        type: choice
+        options: [none, identity, fleet, booking, payments, media, web]
+        default: none
+      service_ref:
+        description: Ref in the selected sibling repository
+        type: string
+        default: main
+  workflow_call:
+    inputs:
+      service:
+        type: string
+        default: none
+      service_ref:
+        type: string
+        default: main
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/rental-global
+          path: rental-global
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/rental-identity
+          ref: ${{ inputs.service == 'identity' && inputs.service_ref || 'main' }}
+          path: rental-identity
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/rental-fleet
+          ref: ${{ inputs.service == 'fleet' && inputs.service_ref || 'main' }}
+          path: rental-fleet
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/rental-booking
+          ref: ${{ inputs.service == 'booking' && inputs.service_ref || 'main' }}
+          path: rental-booking
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/rental-payments
+          ref: ${{ inputs.service == 'payments' && inputs.service_ref || 'main' }}
+          path: rental-payments
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/rental-media
+          ref: ${{ inputs.service == 'media' && inputs.service_ref || 'main' }}
+          path: rental-media
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/rental-web
+          ref: ${{ inputs.service == 'web' && inputs.service_ref || 'main' }}
+          path: rental-web
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build and start isolated services
+        working-directory: rental-global
+        run: bash ops/start-ci.sh
+      - name: REST acceptance and Kafka worker outage
+        working-directory: rental-global
+        run: |
+          pip install -r requirements.lock
+          set -a
+          source .env
+          set +a
+          for service in identity fleet booking payments media; do
+            db="${service}_db"
+            var="${service^^}_DB_PASSWORD"
+            export "${service^^}_DATABASE_URL=postgresql://$service:${!var}@127.0.0.1:55439/$db"
+          done
+          pytest tests/test_stack.py tests/test_access_matrix.py -q
+          bash ops/demo-events.sh
+      - name: Browser acceptance
+        working-directory: rental-web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run e2e
+      - name: Attach browser results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-results
+          path: rental-web/test-results/
+          if-no-files-found: ignore
