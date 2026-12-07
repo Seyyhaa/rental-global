@@ -91,6 +91,10 @@ services:
       IDENTITY_URL: http://identity:8000
       BOOKING_URL: "http://booking:8000"
       PAYWAY_MODE: "${PAYWAY_MODE:-disabled}"
+      KHQRPAY_MODE: "${KHQRPAY_MODE:-disabled}"
+      KHQRPAY_SECRET_KEY: "${KHQRPAY_SECRET_KEY:-}"
+      KHQRPAY_STORE_REF: "${KHQRPAY_STORE_REF:-}"
+      KHQRPAY_TENANTS: "${KHQRPAY_TENANTS:-}"
       ALLOW_MANUAL_LIVE_LINKS: "${ALLOW_MANUAL_LIVE_LINKS:-false}"
       DEMO_MODE: "${DEMO_MODE:-false}"
       PAYWAY_MERCHANT_ID: "${PAYWAY_MERCHANT_ID:-}"

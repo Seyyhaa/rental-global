@@ -60,6 +60,8 @@ def run(demo, only_migrate):
             if not only_migrate:
                 args = ["-m", "uvicorn", "app.main:app", "--port", str(port), "--no-access-log"]
                 processes.append(subprocess.Popen([sys.executable, *args], cwd=folder, env=env))
+                if service == "payments" and env.get("KHQRPAY_MODE") in {"test", "live"}:
+                    processes.append(subprocess.Popen([sys.executable, "-m", "app.reconcile"], cwd=folder, env=env))
         if not only_migrate:
             print("MotoKh backend addresses: " + ", ".join(f"{s}={p}" for s, p in SERVICES.items()), flush=True)
             while all(p.poll() is None for p in processes):

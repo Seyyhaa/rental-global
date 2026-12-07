@@ -20,8 +20,10 @@ Place each independent Git repository next to the others. The integration reposi
 
 Use Docker Engine or Docker Desktop with Compose v2. Use Bash on Linux or Git Bash on Windows.
 
+Use the [environment setup guide](docs/environment.md) for the settings each service needs. Create `.env` from the template if one does not already exist.
+
 ```bash
-cp .env.example .env
+test -f .env || cp .env.example .env
 dc=(docker compose --env-file .env --env-file releases.env -f compose.yaml -f compose.dev.yaml --profile demo)
 "${dc[@]}" build identity fleet booking payments media web
 MOTOKH_SOURCE=1 bash ops/migrate.sh identity fleet booking payments media
