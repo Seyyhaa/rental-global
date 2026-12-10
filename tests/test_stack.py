@@ -13,7 +13,7 @@ import psycopg
 import pytest
 from PIL import Image
 
-PORTS = dict(identity=8001, fleet=8002, booking=8003, payments=8004, media=8005)
+PORTS = {"identity": 8001, "fleet": 8002, "booking": 8003, "payments": 8004, "media": 8005}
 INTERNAL = {"X-Internal-Key": os.getenv("INTERNAL_KEY", "synthetic-native-internal-66c2")}
 PASSWORD = "MotoKh-demo-2026"
 

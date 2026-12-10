@@ -5,14 +5,12 @@ import os
 import subprocess
 import sys
 import time
-from pathlib import Path
 
 from confluent_kafka import Consumer, Producer, TopicPartition
-
 from native import ROOT, environment
 
 sys.path.insert(0, str(ROOT / "tests"))
-from test_stack import book, dates, db, expect, token  # noqa: E402
+from test_stack import book, dates, db, expect, token
 
 
 def eventually(check, seconds=35):

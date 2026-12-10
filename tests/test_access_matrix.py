@@ -3,7 +3,6 @@ import secrets
 from uuid import uuid4
 
 from psycopg.types.json import Jsonb
-
 from test_stack import PASSWORD, book, call, dates, db, expect, token
 
 
