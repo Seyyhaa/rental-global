@@ -1,5 +1,5 @@
-# Used when Telegram is not configured: alerts are visible in the Alertmanager UI only.
-# See alertmanager.telegram.yml and docs/operations.md to send alerts to Telegram.
+# Used when neither Telegram nor email is configured: alerts are visible in the Alertmanager UI only.
+# See ops/alertmanager-start.sh and docs/operations.md to send alerts to Telegram or email.
 route:
   receiver: local-alert-ui
   group_by: [alertname, service]
