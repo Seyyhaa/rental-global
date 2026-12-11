@@ -1,0 +1,11 @@
+# Email receiver fragment. ops/alertmanager-start.sh adds it when ALERT_EMAIL_TO and the SMTP settings are set.
+    email_configs:
+      - to: "__ALERT_EMAIL_TO__"
+        from: "__SMTP_FROM__"
+        smarthost: "__SMTP_HOST__:__SMTP_PORT__"
+        auth_username: "__SMTP_USER__"
+        auth_password_file: /alertmanager/smtp_password
+        require_tls: __REQUIRE_TLS__
+        send_resolved: true
+        headers:
+          Subject: '[MotoKh] {{ if eq .Status "firing" }}ALERT{{ else }}RESOLVED{{ end }}: {{ .CommonLabels.alertname }}{{ with .CommonLabels.service }} ({{ . }}){{ end }}'
