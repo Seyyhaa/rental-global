@@ -1,0 +1,21 @@
+# Rendered by ops/alertmanager-start.sh when TELEGRAM_CHAT_ID and the bot token file are set.
+route:
+  receiver: telegram
+  group_by: [alertname, service]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+receivers:
+  - name: telegram
+    telegram_configs:
+      - bot_token_file: /run/secrets/telegram_bot_token
+        chat_id: __TELEGRAM_CHAT_ID__
+        send_resolved: true
+        parse_mode: HTML
+        message: |-
+          {{ if eq .Status "firing" }}🔥 <b>MotoKh alert</b>{{ else }}✅ <b>MotoKh resolved</b>{{ end }}
+          {{ range .Alerts }}
+          • <b>{{ .Labels.alertname }}</b> [{{ .Labels.severity }}]
+          {{ .Annotations.summary }}
+          Since {{ .StartsAt.Format "02 Jan 15:04 UTC" }}
+          {{ end }}

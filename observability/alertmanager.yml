@@ -1,5 +1,10 @@
+# Used when Telegram is not configured: alerts are visible in the Alertmanager UI only.
+# See alertmanager.telegram.yml and docs/operations.md to send alerts to Telegram.
 route:
   receiver: local-alert-ui
-  group_by: [alertname,service]
+  group_by: [alertname, service]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
 receivers:
   - name: local-alert-ui

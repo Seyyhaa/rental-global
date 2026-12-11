@@ -13,8 +13,14 @@ services:
   alertmanager:
     image: prom/alertmanager:v0.28.1
     restart: unless-stopped
+    entrypoint: ["/bin/sh", "/etc/alertmanager/start.sh"]
+    environment:
+      TELEGRAM_CHAT_ID: "${TELEGRAM_CHAT_ID:-}"
     volumes:
+      - ./ops/alertmanager-start.sh:/etc/alertmanager/start.sh:ro
       - ./observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./observability/alertmanager.telegram.yml:/etc/alertmanager/alertmanager.telegram.yml:ro
+      - ${TELEGRAM_BOT_TOKEN_FILE_HOST:-./observability/telegram-token.placeholder}:/run/secrets/telegram_bot_token:ro
     ports: ["127.0.0.1:9093:9093"]
   loki:
     image: grafana/loki:3.5.5
